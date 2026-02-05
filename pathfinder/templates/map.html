@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart City Navigator - Advanced Pathfinding</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #667eea;
+            --primary-dark: #5a67d8;
+            --secondary: #764ba2;
+            --success: #48bb78;
+            --danger: #f56565;
+            --warning: #ed8936;
+            --info: #4299e1;
+            --light: #f7fafc;
+            --dark: #2d3748;
+            --border: #e2e8f0;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body { 
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex; height: 100vh; overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        /* Sidebar Styling */
+        .sidebar {
+            width: 320px; background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(10px); padding: 20px;
+            box-shadow: var(--shadow-lg); display: flex;
+            flex-direction: column; gap: 16px; z-index: 1000;
+            border-right: 3px solid var(--border);
+            resize: both; overflow: auto;
+            min-width: 280px; max-width: 600px;
+            min-height: 400px; max-height: 100vh;
+        }
+        .sidebar::-webkit-resizer {
+            background: var(--primary); border-radius: 4px;
+        }
+
+        .logo {
+            display: flex; align-items: center; gap: 12px;
+            font-size: 28px; font-weight: 700; color: var(--dark);
+            margin-bottom: 16px; padding-bottom: 16px;
+            border-bottom: 2px solid var(--border);
+        }
+        .logo i { color: var(--primary); }
+        
+        .control-group {
+            background: white; padding: 20px; border-radius: 12px;
+            border: 1px solid var(--border); box-shadow: var(--shadow);
+            transition: all 0.3s ease;
+        }
+        .control-group:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+        
+        .control-group h3 {
+            font-size: 16px; font-weight: 600; color: var(--dark);
+            margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+        }
+        .control-group h3 i { color: var(--primary); }
+        
+        .control-group label {
+            display: block; font-size: 13px; color: #64748b;
+            margin-bottom: 6px; font-weight: 500;
+        }
+        
+        .input-group {
+            position: relative; margin-bottom: 16px;
+        }
+        
+        input, select {
+            width: 100%; padding: 12px 16px; border: 2px solid #e2e8f0;
+            border-radius: 8px; font-size: 14px; transition: all 0.3s ease;
+            background: #f8fafc; color: #2d3748;
+        }
+        input:focus, select:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            background: white;
+        }
+        input.location-set {
+            border-color: var(--success); background: #f0fff4;
+        }
+        
+        .location-input {
+            display: flex; gap: 8px; align-items: center;
+        }
+        .location-input input { flex: 1; }
+        
+        .pin-btn {
+            width: 44px; height: 44px; border: none; border-radius: 8px;
+            cursor: pointer; transition: all 0.3s ease;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
+        }
+        .pin-btn.start { background: var(--success); color: white; }
+        .pin-btn.end { background: var(--danger); color: white; }
+        .pin-btn:hover { transform: scale(1.05); }
+        
+        .algo-option {
+            padding: 12px; border: 2px solid var(--border);
+            border-radius: 8px; margin-bottom: 8px;
+            cursor: pointer; transition: all 0.3s ease;
+            background: white;
+        }
+        .algo-option:hover { border-color: var(--primary); }
+        .algo-option.selected {
+            border-color: var(--primary); background: rgba(102, 126, 234, 0.05);
+        }
+        .algo-option h4 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+        .algo-option p { font-size: 12px; color: #64748b; }
+        
+        .btn {
+            width: 100%; padding: 14px 20px; border: none; border-radius: 10px;
+            font-size: 16px; font-weight: 600; cursor: pointer;
+            transition: all 0.3s ease; display: flex; align-items: center;
+            justify-content: center; gap: 8px; text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: white; box-shadow: var(--shadow);
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px); box-shadow: var(--shadow-lg);
+        }
+        .btn-primary:disabled {
+            opacity: 0.7; cursor: not-allowed; transform: none;
+        }
+        
+        .btn-secondary {
+            background: white; color: var(--dark); border: 2px solid var(--border);
+            margin-top: 8px;
+        }
+        .btn-secondary:hover {
+            background: var(--light); border-color: var(--primary);
+        }
+
+        /* Map Styling */
+        .map-container {
+            flex: 1; position: relative; overflow: hidden;
+        }
+        #map { width: 100%; height: 100%; }
+
+        /* Results Panel */
+        .results {
+            background: linear-gradient(135deg, #e6fffa 0%, #f0fff4 100%);
+            border: 2px solid var(--success); padding: 20px;
+            border-radius: 12px; display: none;
+            animation: slideIn 0.5s ease;
+        }
+        .results h4 {
+            font-size: 18px; font-weight: 600; color: var(--success);
+            margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+        }
+        .stat-grid {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 12px; margin-bottom: 16px;
+        }
+        .stat-card {
+            background: white; padding: 12px; border-radius: 8px;
+            text-align: center; box-shadow: var(--shadow);
+        }
+        .stat-card .value {
+            font-size: 20px; font-weight: 700; color: var(--success);
+            display: block;
+        }
+        .stat-card .label {
+            font-size: 12px; color: #64748b; margin-top: 4px;
+        }
+
+        /* Loading Animation */
+        .loading {
+            display: inline-block; width: 20px; height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%; border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        /* Animations */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            .sidebar { 
+                width: 100%; height: auto; max-height: 50vh; 
+                overflow-y: auto; resize: vertical;
+                min-height: 300px; max-width: 100%;
+            }
+            .map-container { height: 50vh; }
+            .distance-badge { font-size: 18px; padding: 16px 20px; }
+            .distance-badge.minimized { font-size: 14px; padding: 10px 14px; }
+            .map-control { width: 32px; height: 32px; padding: 6px; font-size: 12px; }
+            .map-overlay { top: 10px; right: 10px; gap: 4px; }
+            .map-view-options { min-width: 90px; padding: 3px; }
+            .map-view-option { padding: 5px 6px; font-size: 11px; }
+        }
+        @media (max-width: 480px) {
+            .sidebar { padding: 15px; gap: 12px; }
+            .distance-badge { font-size: 16px; padding: 14px 18px; min-width: 140px; }
+        }
+
+        /* Distance Badge */
+        .distance-badge {
+            position: fixed; top: 50%; left: 50%; z-index: 10000;
+            background: linear-gradient(135deg, #1e3a8a, #1e40af);
+            color: white; padding: 20px 28px; border-radius: 16px;
+            font-size: 22px; font-weight: 700; text-align: center;
+            box-shadow: 0 12px 28px rgba(30, 58, 138, 0.4);
+            transform: translate(-50%, -50%) scale(0);
+            transition: all 0.5s ease;
+            user-select: none; pointer-events: none;
+            border: 3px solid rgba(255,255,255,0.3);
+            min-width: 180px;
+            display: block !important;
+            visibility: visible !important;
+        }
+        .distance-badge.show {
+            transform: translate(-50%, -50%) scale(1) !important;
+            opacity: 1 !important;
+        }
+        .distance-badge.minimized {
+            position: fixed; bottom: 20px; right: 20px;
+            transform: scale(0.75) !important; font-size: 16px; padding: 12px 18px;
+            border-radius: 12px; min-width: 120px;
+            top: auto !important; left: auto !important;
+            pointer-events: auto;
+        }
+        .distance-badge .close-btn {
+            position: absolute; top: -8px; right: -8px;
+            width: 24px; height: 24px; border-radius: 50%;
+            background: #ef4444; color: white; border: none;
+            font-size: 12px; cursor: pointer; display: none;
+            line-height: 1; pointer-events: auto;
+        }
+        .distance-badge.minimized .close-btn {
+            display: flex; align-items: center; justify-content: center;
+        }
+        .distance-badge .route-info {
+            margin-top: 8px; font-size: 12px; opacity: 0.9;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            padding-top: 8px;
+        }
+
+        /* Map Controls */
+        .map-overlay {
+            position: absolute; top: 15px; right: 15px; z-index: 1000;
+            display: flex; flex-direction: column; gap: 6px;
+        }
+        .map-control {
+            background: white; padding: 8px; border-radius: 6px;
+            box-shadow: var(--shadow); cursor: pointer;
+            transition: all 0.3s ease; border: none;
+            width: 36px; height: 36px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+        }
+        .map-control:hover { transform: scale(1.05); }
+        
+        /* Map View Dropdown Styles */
+        .map-view-dropdown {
+            position: relative;
+        }
+        
+        .map-view-options {
+            position: absolute; top: 100%; right: 0;
+            background: white; border-radius: 8px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+            min-width: 120px; padding: 6px;
+            opacity: 0; visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.3s ease;
+            z-index: 1001;
+        }
+        
+        .map-view-options.show {
+            opacity: 1; visibility: visible;
+            transform: translateY(0);
+        }
+        
+        .map-view-option {
+            display: flex; align-items: center; gap: 8px;
+            padding: 8px 12px; border-radius: 6px;
+            cursor: pointer; font-size: 13px;
+            color: var(--dark); transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+        
+        .map-view-option:hover {
+            background: var(--light);
+        }
+        
+        .map-view-option.active {
+            background: var(--primary); color: white;
+        }
+        
+        .map-view-option i {
+            width: 14px; text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="logo">
+            <i class="fas fa-route"></i>
+            Smart Navigator
+        </div>
+
+        <div class="control-group">
+            <h3><i class="fas fa-map-marker-alt"></i> Location Settings</h3>
+            
+            <div class="input-group">
+                <label>City / Region</label>
+                <input type="text" id="cityInput" value="Ahmedabad, India" placeholder="Enter city name...">
+            </div>
+            
+            <div class="input-group">
+                <label>Start Location</label>
+                <div class="location-input">
+                    <input type="text" id="startInput" placeholder="Click map or search...">
+                    <button class="pin-btn start" onclick="enableClick('start')" title="Click to select on map">
+                        <i class="fas fa-map-pin"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="input-group">
+                <label>Destination</label>
+                <div class="location-input">
+                    <input type="text" id="endInput" placeholder="Click map or search...">
+                    <button class="pin-btn end" onclick="enableClick('end')" title="Click to select on map">
+                        <i class="fas fa-flag-checkered"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3><i class="fas fa-brain"></i> Algorithm Selection</h3>
+            
+            <div class="algo-option selected" data-algo="dijkstra">
+                <h4><i class="fas fa-route"></i> Dijkstra's Algorithm</h4>
+                <p>Most accurate shortest path - guaranteed optimal</p>
+            </div>
+            
+            <div class="algo-option" data-algo="astar">
+                <h4><i class="fas fa-rocket"></i> A* Search</h4>
+                <p>Fastest pathfinding with heuristic optimization</p>
+            </div>
+            
+            <div class="algo-option" data-algo="bfs">
+                <h4><i class="fas fa-expand-arrows-alt"></i> Breadth-First Search</h4>
+                <p>Explores uniformly - fewest intersections</p>
+            </div>
+            
+            <div class="algo-option" data-algo="dfs">
+                <h4><i class="fas fa-search"></i> Depth-First Search</h4>
+                <p>Exploratory approach - may find longer paths</p>
+            </div>
+        </div>
+
+        <button class="btn btn-primary" id="findPathBtn" onclick="findPath()">
+            <i class="fas fa-search"></i>
+            Find Optimal Route
+        </button>
+        
+        <button class="btn btn-secondary" onclick="clearMap()">
+            <i class="fas fa-trash-alt"></i>
+            Clear All
+        </button>
+
+        <div id="resultsPanel" class="results">
+            <h4><i class="fas fa-chart-line"></i> Route Analysis</h4>
+            <div class="stat-grid">
+                <div class="stat-card">
+                    <span class="value" id="distVal">0</span>
+                    <div class="label">Distance (km)</div>
+                </div>
+                <div class="stat-card">
+                    <span class="value" id="nodeVal">0</span>
+                    <div class="label">Waypoints</div>
+                </div>
+                <div class="stat-card">
+                    <span class="value" id="timeVal">0</span>
+                    <div class="label">Est. Time (min)</div>
+                </div>
+                <div class="stat-card">
+                    <span class="value" id="algoVal">-</span>
+                    <div class="label">Algorithm</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="map-container">
+        <div id="map"></div>
+        <div class="map-overlay">
+            <div class="map-view-dropdown">
+                <button class="map-control" onclick="toggleMapDropdown()" title="Select Map View" id="mapViewBtn">
+                    <i class="fas fa-layer-group"></i>
+                </button>
+                <div class="map-view-options" id="mapViewOptions">
+                    <div class="map-view-option active" onclick="selectMapView(0)">
+                        <i class="fas fa-map"></i> Street
+                    </div>
+                    <div class="map-view-option" onclick="selectMapView(1)">
+                        <i class="fas fa-satellite"></i> Satellite
+                    </div>
+                    <div class="map-view-option" onclick="selectMapView(2)">
+                        <i class="fas fa-moon"></i> Dark
+                    </div>
+                </div>
+            </div>
+            <button class="map-control" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+                <i class="fas fa-expand"></i>
+            </button>
+            <button class="map-control" onclick="centerMap()" title="Center Map">
+                <i class="fas fa-crosshairs"></i>
+            </button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
+    <script>
+        // 1. Initialize Map with better styling
+        var map = L.map('map', {
+            zoomControl: false,
+            attributionControl: false
+        }).setView([23.0225, 72.5714], 13);
+        
+        // Add custom zoom control
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+        
+        // Multiple tile layer options
+        var tileLayers = {
+            'OpenStreetMap': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }),
+            'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '© Esri'
+            }),
+            'Dark': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '© CartoDB'
+            })
+        };
+        
+        tileLayers['OpenStreetMap'].addTo(map);
+        L.control.layers(tileLayers).addTo(map);
+
+        // Global Variables
+        var startMarker = null, endMarker = null, routeLine = null;
+        var startCoords = null, endCoords = null;
+        var clickMode = null, selectedAlgo = 'dijkstra';
+        var routeHistory = [], currentRequest = null;
+        var distanceBadge = null;
+        var currentMapView = 0; // 0: OpenStreetMap, 1: Satellite, 2: Dark
+
+        // 3. Setup Geocoder
+        var geocoder = L.Control.Geocoder.nominatim();
+        L.Control.geocoder({ defaultMarkGeocode: false }).addTo(map);
+
+        // 4. Algorithm Selection Handler
+        document.querySelectorAll('.algo-option').forEach(option => {
+            option.addEventListener('click', function() {
+                document.querySelectorAll('.algo-option').forEach(opt => opt.classList.remove('selected'));
+                this.classList.add('selected');
+                selectedAlgo = this.dataset.algo;
+            });
+        });
+
+        // 5. Enhanced Map Click Handler
+        map.on('click', function(e) {
+            if (clickMode === 'start') {
+                setStart(e.latlng);
+                clickMode = null;
+                document.querySelector('.pin-btn.start').style.transform = 'scale(1)';
+            } else if (clickMode === 'end') {
+                setEnd(e.latlng);
+                clickMode = null;
+                document.querySelector('.pin-btn.end').style.transform = 'scale(1)';
+            }
+        });
+
+        function enableClick(mode) {
+            clickMode = mode;
+            map.getContainer().style.cursor = 'crosshair';
+            document.querySelector(`.pin-btn.${mode}`).style.transform = 'scale(1.1)';
+            
+            // Show instruction
+            showNotification(`Click on the map to select ${mode} location`, 'info');
+        }
+
+        // Enhanced marker creation
+        function createCustomIcon(color, icon) {
+            return L.divIcon({
+                html: `<div style="background: ${color}; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"><i class="fas fa-${icon}"></i></div>`,
+                className: 'custom-marker',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+        }
+
+        function setStart(latlng) {
+            if (startMarker) map.removeLayer(startMarker);
+            
+            startMarker = L.marker(latlng, {
+                icon: createCustomIcon('#48bb78', 'play'),
+                draggable: true
+            }).addTo(map);
+            
+            startMarker.bindPopup('<b>Start Location</b><br>Drag to adjust position').openPopup();
+            startCoords = latlng;
+            
+            // Enable dragging after creation
+            startMarker.on('dragend', function(e) {
+                startCoords = e.target.getLatLng();
+                updateLocationInput('startInput', startCoords);
+            });
+            
+            updateLocationInput('startInput', latlng);
+            map.getContainer().style.cursor = '';
+            showNotification('Start location set successfully!', 'success');
+        }
+
+        function setEnd(latlng) {
+            if (endMarker) map.removeLayer(endMarker);
+            
+            endMarker = L.marker(latlng, {
+                icon: createCustomIcon('#f56565', 'flag-checkered'),
+                draggable: true
+            }).addTo(map);
+            
+            endMarker.bindPopup('<b>Destination</b><br>Drag to adjust position').openPopup();
+            endCoords = latlng;
+
+            // Enable dragging after creation
+            endMarker.on('dragend', function(e) {
+                endCoords = e.target.getLatLng();
+                updateLocationInput('endInput', endCoords);
+            });
+
+            updateLocationInput('endInput', latlng);
+            map.getContainer().style.cursor = '';
+            showNotification('Destination set successfully!', 'success');
+        }
+
+        function updateLocationInput(inputId, latlng) {
+            const input = document.getElementById(inputId);
+            geocoder.reverse(latlng, map.options.crs.scale(map.getZoom()), function(results) {
+                if(results.length > 0) {
+                    input.value = results[0].name;
+                } else {
+                    input.value = `${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}`;
+                }
+                input.classList.add('location-set');
+                setTimeout(() => input.classList.remove('location-set'), 2000);
+            });
+        }
+
+        // Enhanced pathfinding with better UX
+        async function findPath() {
+            if (!startCoords || !endCoords) {
+                showNotification('Please select both start and destination points!', 'warning');
+                return;
+            }
+
+            // Cancel any ongoing request
+            if (currentRequest) {
+                currentRequest.abort();
+            }
+
+            const btn = document.getElementById('findPathBtn');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<div class="loading"></div> Calculating Route...';
+            btn.disabled = true;
+
+            const city = document.getElementById('cityInput').value;
+            const startTime = Date.now();
+
+            try {
+                const controller = new AbortController();
+                currentRequest = controller;
+
+                const response = await fetch('/api/get_path/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        start_lat: startCoords.lat,
+                        start_lon: startCoords.lng,
+                        end_lat: endCoords.lat,
+                        end_lon: endCoords.lng,
+                        algorithm: selectedAlgo,
+                        city: city
+                    }),
+                    signal: controller.signal
+                });
+
+                const data = await response.json();
+                const processingTime = Date.now() - startTime;
+
+                if (data.success && data.distance > 0) {
+                    if (routeLine) map.removeLayer(routeLine);
+                    
+                    // Create animated route line
+                    const routeColors = {
+                        'dijkstra': '#1e3a8a',
+                        'astar': '#1e3a8a',
+                        'bfs': '#1e3a8a',
+                        'dfs': '#1e3a8a'
+                    };
+                    
+                    routeLine = L.polyline(data.path, {
+                        color: '#1e3a8a',
+                        weight: 6,
+                        opacity: 0.9
+                    }).addTo(map);
+                    
+                    // Smooth zoom to route
+                    setTimeout(() => {
+                        map.fitBounds(routeLine.getBounds(), { padding: [20, 20] });
+                    }, 100);
+
+                    // Show distance badge with animation
+                    showDistanceBadge(data.distance, data.nodes_count, selectedAlgo);
+                    
+                    // Update results
+                    updateResults(data, selectedAlgo, processingTime);
+                    
+                    showNotification('Route calculated successfully!', 'success');
+                } else {
+                    showNotification(`Error: ${data.error || 'No route found'}`, 'error');
+                }
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    console.error(err);
+                    showNotification('Failed to connect to server', 'error');
+                }
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+                currentRequest = null;
+            }
+        }
+
+        function updateResults(data, algorithm, processingTime) {
+            const panel = document.getElementById('resultsPanel');
+            panel.style.display = 'block';
+            
+            // Animate values
+            animateValue('distVal', 0, parseFloat(data.distance), 1000);
+            animateValue('nodeVal', 0, data.nodes_count, 1000);
+            animateValue('timeVal', 0, Math.round(data.distance * 2), 1000); // Rough time estimate
+            
+            document.getElementById('algoVal').textContent = algorithm.toUpperCase();
+        }
+
+        function animateValue(elementId, start, end, duration) {
+            const element = document.getElementById(elementId);
+            const startTime = Date.now();
+            
+            function update() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const current = start + (end - start) * progress;
+                
+                if (elementId === 'distVal') {
+                    element.textContent = current.toFixed(1);
+                } else {
+                    element.textContent = Math.round(current);
+                }
+                
+                if (progress < 1) {
+                    requestAnimationFrame(update);
+                }
+            }
+            update();
+        }
+
+        function clearMap() {
+            // Cancel any ongoing request
+            if (currentRequest) {
+                currentRequest.abort();
+                currentRequest = null;
+            }
+
+            // Reset button state
+            const btn = document.getElementById('findPathBtn');
+            btn.innerHTML = '<i class="fas fa-search"></i> Find Optimal Route';
+            btn.disabled = false;
+
+            if (startMarker) map.removeLayer(startMarker);
+            if (endMarker) map.removeLayer(endMarker);
+            if (routeLine) map.removeLayer(routeLine);
+            
+            startMarker = null; endMarker = null; routeLine = null;
+            startCoords = null; endCoords = null;
+            
+            document.getElementById('startInput').value = '';
+            document.getElementById('endInput').value = '';
+            document.getElementById('startInput').classList.remove('location-set');
+            document.getElementById('endInput').classList.remove('location-set');
+            document.getElementById('resultsPanel').style.display = 'none';
+            
+            // Remove distance badge
+            if (distanceBadge) {
+                distanceBadge.remove();
+                distanceBadge = null;
+            }
+            
+            showNotification('Map cleared successfully', 'info');
+        }
+
+        // Distance Badge Functions
+        function showDistanceBadge(distance, nodes, algorithm) {
+            // Remove existing badge
+            if (distanceBadge) {
+                distanceBadge.remove();
+            }
+
+            // Create new badge
+            distanceBadge = document.createElement('div');
+            distanceBadge.className = 'distance-badge';
+            distanceBadge.style.display = 'block';
+            distanceBadge.style.visibility = 'visible';
+            distanceBadge.innerHTML = `
+                <div><i class="fas fa-route" style="margin-right: 8px;"></i>${distance} km</div>
+                <div class="route-info">${nodes} waypoints • ${algorithm.toUpperCase()}</div>
+                <button class="close-btn" onclick="removeDistanceBadge()">×</button>
+            `;
+            
+            document.body.appendChild(distanceBadge);
+            
+            // Force show with animation
+            setTimeout(() => {
+                distanceBadge.classList.add('show');
+            }, 50);
+            
+            // Auto minimize after 4 seconds
+            setTimeout(() => {
+                if (distanceBadge) {
+                    minimizeDistanceBadge();
+                }
+            }, 4000);
+        }
+
+        function minimizeDistanceBadge() {
+            if (distanceBadge) {
+                distanceBadge.classList.remove('show');
+                distanceBadge.classList.add('minimized');
+                distanceBadge.style.animation = '';
+            }
+        }
+
+        function removeDistanceBadge() {
+            if (distanceBadge) {
+                distanceBadge.style.transform = 'scale(0)';
+                setTimeout(() => {
+                    if (distanceBadge) {
+                        distanceBadge.remove();
+                        distanceBadge = null;
+                    }
+                }, 300);
+            }
+        }
+
+        function makeDraggable(element) {
+            let isDragging = false;
+            let currentX, currentY, initialX, initialY;
+
+            element.addEventListener('mousedown', dragStart);
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', dragEnd);
+
+            function dragStart(e) {
+                if (e.target.classList.contains('close-btn')) return;
+                initialX = e.clientX - (element.offsetLeft || 0);
+                initialY = e.clientY - (element.offsetTop || 0);
+                isDragging = true;
+                element.style.cursor = 'grabbing';
+            }
+
+            function drag(e) {
+                if (!isDragging) return;
+                e.preventDefault();
+                currentX = e.clientX - initialX;
+                currentY = e.clientY - initialY;
+                element.style.position = 'fixed';
+                element.style.left = currentX + 'px';
+                element.style.top = currentY + 'px';
+                element.style.transform = 'none';
+            }
+
+            function dragEnd() {
+                isDragging = false;
+                element.style.cursor = 'move';
+            }
+        }
+        // Utility functions
+        function showNotification(message, type = 'info') {
+            const colors = {
+                success: '#48bb78',
+                error: '#f56565',
+                warning: '#ed8936',
+                info: '#4299e1'
+            };
+            
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed; top: 20px; right: 20px; z-index: 10000;
+                background: ${colors[type]}; color: white; padding: 12px 20px;
+                border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+                font-weight: 500; animation: slideIn 0.3s ease;
+            `;
+            notification.textContent = message;
+            
+            document.body.appendChild(notification);
+            setTimeout(() => {
+                notification.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function toggleMapDropdown() {
+            const dropdown = document.getElementById('mapViewOptions');
+            dropdown.classList.toggle('show');
+        }
+
+        function selectMapView(viewIndex) {
+            // Remove current layer
+            map.eachLayer(function(layer) {
+                if (layer._url) {
+                    map.removeLayer(layer);
+                }
+            });
+            
+            const mapViews = [
+                { layer: tileLayers['OpenStreetMap'], name: 'Street' },
+                { layer: tileLayers['Satellite'], name: 'Satellite' },
+                { layer: tileLayers['Dark'], name: 'Dark' }
+            ];
+            
+            // Add selected layer
+            mapViews[viewIndex].layer.addTo(map);
+            currentMapView = viewIndex;
+            
+            // Update active option
+            document.querySelectorAll('.map-view-option').forEach((option, index) => {
+                option.classList.toggle('active', index === viewIndex);
+            });
+            
+            // Hide dropdown
+            document.getElementById('mapViewOptions').classList.remove('show');
+            
+            showNotification(`Switched to ${mapViews[viewIndex].name} view`, 'info');
+        }
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.map-view-dropdown')) {
+                document.getElementById('mapViewOptions').classList.remove('show');
+            }
+        });
+
+        function centerMap() {
+            if (startCoords && endCoords) {
+                const group = new L.featureGroup([startMarker, endMarker]);
+                map.fitBounds(group.getBounds().pad(0.1));
+            } else {
+                map.setView([23.0225, 72.5714], 13);
+            }
+        }
+
+        // Enhanced input handling
+        document.getElementById('startInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                geocodeLocation(this.value, 'start');
+            }
+        });
+        
+        document.getElementById('endInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                geocodeLocation(this.value, 'end');
+            }
+        });
+
+        function geocodeLocation(query, type) {
+            if (!query.trim()) return;
+            
+            geocoder.geocode(query, function(results) {
+                if (results.length > 0) {
+                    const latlng = results[0].center;
+                    if (type === 'start') {
+                        setStart(latlng);
+                    } else {
+                        setEnd(latlng);
+                    }
+                    map.setView(latlng, 15);
+                } else {
+                    showNotification('Location not found', 'warning');
+                }
+            });
+        }
+        // Add CSS animations
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes slideOut {
+                to { opacity: 0; transform: translateX(100%); }
+            }
+            .animated-route {
+                animation: dashAnimation 2s linear infinite;
+            }
+            @keyframes dashAnimation {
+                to { stroke-dashoffset: -20; }
+            }
+            @keyframes distancePulse {
+                0%, 100% { transform: translate(-50%, -50%) scale(1); }
+                50% { transform: translate(-50%, -50%) scale(1.1); }
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
